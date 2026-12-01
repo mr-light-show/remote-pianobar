@@ -168,6 +168,10 @@ jobs:
           AVUTIL=$(ldd pianobar | grep libavutil | sed -n 's/.*libavutil\.so\.\([0-9]*\).*/libavutil\1/p')
           SWRESAMPLE=$(ldd pianobar | grep libswresample | sed -n 's/.*libswresample\.so\.\([0-9]*\).*/libswresample\1/p')
           WEBSOCKETS=$(ldd pianobar | grep libwebsockets | sed -n 's/.*libwebsockets\.so\.\([0-9]*\).*/libwebsockets\1/p')
+          # The ALSA package name differs by distro (libasound2, libasound2t64), so ask dpkg
+          ALSA_LIB=$(ldd pianobar | awk '/libasound\.so/ {print $3; exit}')
+          ALSA=""
+          [ -n "$ALSA_LIB" ] && ALSA=$(dpkg -S "$(readlink -f "$ALSA_LIB")" 2>/dev/null | cut -d: -f1 | head -1)
           
           echo "Detected FFmpeg libavcodec: $AVCODEC"
           echo "Detected FFmpeg libavformat: $AVFORMAT"
@@ -175,9 +179,10 @@ jobs:
           echo "Detected FFmpeg libavutil: $AVUTIL"
           echo "Detected FFmpeg libswresample: $SWRESAMPLE"
           echo "Detected libwebsockets: $WEBSOCKETS"
+          echo "Detected ALSA package: ${ALSA:-none (falling back to libasound2)}"
           
           # Build dependency string with exact versions
-          DEPENDS="libasound2, libcurl4, libgcrypt20, libjson-c5"
+          DEPENDS="${ALSA:-libasound2}, libcurl4, libgcrypt20, libjson-c5"
           [ -n "$AVCODEC" ] && DEPENDS="$DEPENDS, $AVCODEC"
           [ -n "$AVFORMAT" ] && DEPENDS="$DEPENDS, $AVFORMAT"
           [ -n "$AVFILTER" ] && DEPENDS="$DEPENDS, $AVFILTER"
@@ -384,10 +389,17 @@ jobs:
           AVUTIL=$(echo "$DEPS" | grep libavutil | sed -n 's/.*libavutil\.so\.\([0-9]*\).*/libavutil\1/p')
           SWRESAMPLE=$(echo "$DEPS" | grep libswresample | sed -n 's/.*libswresample\.so\.\([0-9]*\).*/libswresample\1/p')
           WEBSOCKETS=$(echo "$DEPS" | grep libwebsockets | sed -n 's/.*libwebsockets\.so\.\([0-9]*\).*/libwebsockets\1/p')
+          # The ALSA package name differs by distro (libasound2, libasound2t64), so ask dpkg in the container
+          ALSA=$(docker run --platform linux/arm64 --rm \
+            -v $(pwd):/workspace \
+            -w /workspace \
+            ${{ matrix.image }} \
+            bash -c 'lib=$(ldd pianobar | awk "/libasound\\.so/ {print \$3; exit}"); [ -n "$lib" ] && dpkg -S "$(readlink -f "$lib")" | cut -d: -f1 | head -1' || true)
+          echo "Detected ALSA package: ${ALSA:-none (falling back to libasound2)}"
           
           echo "Detected: $AVCODEC $AVFORMAT $AVFILTER $AVUTIL $SWRESAMPLE $WEBSOCKETS"
           
-          DEPENDS="libasound2, libcurl4, libgcrypt20, libjson-c5"
+          DEPENDS="${ALSA:-libasound2}, libcurl4, libgcrypt20, libjson-c5"
           [ -n "$AVCODEC" ] && DEPENDS="$DEPENDS, $AVCODEC"
           [ -n "$AVFORMAT" ] && DEPENDS="$DEPENDS, $AVFORMAT"
           [ -n "$AVFILTER" ] && DEPENDS="$DEPENDS, $AVFILTER"
