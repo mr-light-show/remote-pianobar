@@ -177,7 +177,11 @@ locale-check-sync:
 	python3 scripts/check_locale_sync.py
 
 # combine all flags
-ALL_CFLAGS:=${CFLAGS} -I ${LIBPIANO_INCLUDE} \
+# Turn C23-only constructs (e.g. a declaration right after a label) into build errors so they
+# cannot slip into this C17 codebase. Only added if the compiler knows the warning (clang does).
+C23_EXT_FLAG:=$(shell echo 'int x;' | $(CC) -Werror=c23-extensions -x c -fsyntax-only - >/dev/null 2>&1 && echo -Werror=c23-extensions)
+
+ALL_CFLAGS:=${CFLAGS} ${C23_EXT_FLAG} -I ${LIBPIANO_INCLUDE} \
 			${LIBAV_CFLAGS} ${LIBCURL_CFLAGS} \
 			${LIBGCRYPT_CFLAGS} ${LIBJSONC_CFLAGS} \
 			${SYSVOLUME_CFLAGS}
