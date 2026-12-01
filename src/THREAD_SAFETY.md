@@ -249,8 +249,7 @@ pthread_mutex_lock(&player->decoderLock);
 av_buffersink_get_frame(player->fbufsink, frame);
 pthread_mutex_unlock(&player->decoderLock);
 
-// Play audio (no locks held)
-ao_play(player->aoDev, data, size);
+// Hand the PCM data back to miniaudio (no locks held)
 
 // Update progress (lock held)  
 pthread_mutex_lock(&player->lock);

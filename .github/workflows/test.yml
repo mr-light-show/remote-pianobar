@@ -178,7 +178,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt update
-          sudo apt install -y libao-dev libavcodec-dev libavformat-dev \
+          sudo apt install -y libavcodec-dev libavformat-dev \
             libavutil-dev libavfilter-dev libjson-c-dev libgcrypt20-dev \
             libcurl4-openssl-dev libwebsockets-dev libasound2-dev \
             libblas-dev liblapack-dev openssl python3
