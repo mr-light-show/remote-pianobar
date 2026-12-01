@@ -3,17 +3,16 @@
 ## Changes Implemented
 
 ### 1. Added Timestamps to Debug Output
-**File:** `src/debug.h`
+**File:** `src/log.c`
 
 All debug messages now include millisecond-precision timestamps in the format `[HH:MM:SS.mmm]`.
 
 **Changes:**
-- Added `#include <time.h>` 
-- Modified `debugPrint()` to capture timestamp with `clock_gettime()`
+- `log_with_timestamp()` captures the timestamp with `clock_gettime()`; `log_write()` is the entry point
 - Format: `[18:45:23.123] Debug message here`
 
 ### 2. Fixed Player Thread to Exit Immediately
-**File:** `src/player.c` (line 861-878)
+**File:** `src/player.c`
 
 The player thread now stops audio immediately when quit is detected, instead of waiting up to 100ms per loop iteration.
 
@@ -23,13 +22,13 @@ The player thread now stops audio immediately when quit is detected, instead of 
 - Exits loop without delay
 
 ### 3. Added Thread Wake Signal on Quit
-**File:** `src/ui_act.c` (line 752-765)
+**File:** `src/ui_act.c` (`BarUiActQuit`)
 
 When user presses 'q', the quit action now wakes the player thread immediately.
 
 **Changes:**
-- Sets `app->player.doQuit = true`
-- Broadcasts condition variable to wake sleeping threads
+- Sets `app->doQuit = true`
+- Calls `BarUiDoSkipSong()` to wake the player thread
 - Ensures player thread exits within one loop iteration (< 100ms)
 
 ## Testing on Ubuntu
