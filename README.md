@@ -200,8 +200,7 @@ automatic.
 
 ### The audio output does not work as expected. What can I do?
 
-pianobar uses libao and most problems are related to a broken libao
-configuration. Have a look at issue [#167](https://github.com/PromyLOPh/pianobar/issues/167) for example.
+Remote Pianobar plays audio through [miniaudio](https://miniaud.io/). If there is no sound, check that the right output device is selected in your system settings. Please open an [issue](https://github.com/mr-light-show/remote-pianobar/issues) with the output of `PIANOBAR_DEBUG=2 pianobar` (see [DEVELOPMENT.md](DEVELOPMENT.md#debug-logging)) if it still fails.
 
 ### Can I donate money? Do you have a Flattr/Bitcoin/… account?
 

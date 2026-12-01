@@ -20,8 +20,8 @@ Comprehensive testing documentation for Remote Pianobar.
 ## Quick Start
 
 ```bash
-# Run all tests
-./build.sh --test
+# Run the C tests, lint and script tests (what the pre-push hook runs)
+make test-all
 
 # Or run each suite individually:
 
@@ -379,9 +379,10 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt update
-          sudo apt install -y libao-dev libmad0-dev libfaad-dev \
-            libavcodec-dev libavformat-dev libavutil-dev libjson-c-dev \
-            libgcrypt20-dev libcurl4-openssl-dev libwebsockets-dev check
+          sudo apt install -y libavcodec-dev libavformat-dev libavutil-dev \
+            libavfilter-dev libjson-c-dev libgcrypt20-dev \
+            libcurl4-openssl-dev libwebsockets-dev libasound2-dev \
+            libblas-dev liblapack-dev openssl check python3 python3-yaml
       
       - name: Build and test
         run: |

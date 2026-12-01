@@ -65,7 +65,6 @@ locale/*.yaml           # Canonical i18n source (en.yaml is canonical English)
 | ThreadSanitizer tests | `make test-tsan` |
 | Web UI unit tests | `cd webui && npm ci && npm test -- --run` |
 | Web UI coverage | `cd webui && npm test -- --run --coverage` |
-| Unified build + test | `./build.sh --test` |
 
 **Note:** Local pre-push hook runs `make test-all`, or **`make distclean && PIANOBAR_INTEGRATION=1 make test-all`** when pushed commits touch `Makefile` or `test/**`. GitHub Actions C jobs run `PIANOBAR_INTEGRATION=1 make test-coverage` (`c-tests`) and `make test-asan` (`c-asan`) from a fresh checkout. `make gates` runs both in Docker plus the host variants. Run the CI-parity command when you change test infrastructure — see `.agents/skills/pre-push-ci-parity/SKILL.md`.
 

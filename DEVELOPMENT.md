@@ -17,7 +17,7 @@ This guide covers setting up your development environment for contributing to Re
 ## System Requirements
 
 ### Operating System
-- macOS 10.15+ or Linux (Ubuntu 20.04+, Debian 11+, Fedora 35+)
+- macOS 12+ or Linux (release packages are built for Ubuntu 24.04, Debian Bookworm and Debian Trixie)
 - Windows via WSL2
 
 ### Required Tools
@@ -28,14 +28,16 @@ This guide covers setting up your development environment for contributing to Re
 - Node.js 18+ and npm 9+
 
 ### Required Libraries
-- libao
-- libmad or libmpg123
-- libfaad
-- libavcodec, libavformat, libavutil (ffmpeg)
+- libavcodec, libavformat, libavutil, libavfilter (ffmpeg)
 - libjson-c
 - libgcrypt
 - libcurl
-- libwebsockets (4.0+)
+- libwebsockets (4.0+) and OpenSSL
+- Linux only: ALSA (`libasound`), BLAS and LAPACK; PulseAudio (`libpulse`) is optional
+- Python 3 with PyYAML (for `make locale-codegen`, which every build runs)
+- Check (only for running the C unit tests)
+
+Audio output uses [miniaudio](https://miniaud.io/), which is included in the source tree (`src/miniaudio.h`), so there is no audio library to install.
 
 ---
 
@@ -49,18 +51,20 @@ This guide covers setting up your development environment for contributing to Re
 
 # Install C development tools and libraries
 brew install \
-  libao \
-  mad \
-  faad2 \
   ffmpeg \
   json-c \
   libgcrypt \
   curl \
   libwebsockets \
+  openssl \
   pkg-config
 
 # Install Node.js and npm
 brew install node
+
+# PyYAML, for make locale-codegen
+pip3 install pyyaml
+
 
 # Verify installations
 gcc --version
@@ -84,16 +88,20 @@ sudo apt install -y \
 
 # Install required libraries
 sudo apt install -y \
-  libao-dev \
-  libmad0-dev \
-  libfaad-dev \
   libavcodec-dev \
   libavformat-dev \
   libavutil-dev \
+  libavfilter-dev \
   libjson-c-dev \
   libgcrypt20-dev \
   libcurl4-openssl-dev \
-  libwebsockets-dev
+  libwebsockets-dev \
+  libssl-dev \
+  libasound2-dev \
+  libblas-dev \
+  liblapack-dev \
+  python3 \
+  python3-yaml
 
 # Install Node.js 18+ (Ubuntu/Debian may have older versions)
 curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
@@ -116,14 +124,17 @@ sudo dnf install -y pkg-config git
 
 # Install required libraries
 sudo dnf install -y \
-  libao-devel \
-  libmad-devel \
-  faad2-devel \
   ffmpeg-devel \
   json-c-devel \
   libgcrypt-devel \
   libcurl-devel \
-  libwebsockets-devel
+  libwebsockets-devel \
+  openssl-devel \
+  alsa-lib-devel \
+  blas-devel \
+  lapack-devel \
+  python3 \
+  python3-pyyaml
 
 # Install Node.js
 sudo dnf install -y nodejs npm
@@ -144,12 +155,12 @@ pkg-config --version
 
 The Makefile defaults to **ISO C17** (`-std=c17`) by appending it to **`CFLAGS`** when you have not already set a dialect there. To use a different standard (for example **GNU11**), pass it explicitly, e.g. `make CFLAGS="-std=gnu11 -O2"` — your **`-std=`** wins and the Makefile will not add `-std=c17`.
 
-### Basic Build (CLI only)
+### Basic Build
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/pianobar.git
-cd pianobar
+git clone https://github.com/mr-light-show/remote-pianobar.git
+cd remote-pianobar
 
 # Build Remote Pianobar
 make clean
@@ -195,23 +206,11 @@ Objects, dependency files and binaries are built out of tree, one directory per 
 | **Default** (recommended) | `make` | Optimized (`-O2`); `debug=N` in config and `PIANOBAR_DEBUG` work at runtime |
 | **Minimal** | `make minimal` or `./build.sh minimal` | Same optimization; omits `HAVE_DEBUGLOG` for a slightly smaller binary — `debug=` has no effect |
 | **Dev / symbols** | `make CFLAGS="-g -O0"` | Debugging with gdb/lldb |
-| **Unified script** | `./build.sh` / `./build.sh --minimal` / `./build.sh debug 15` | Builds backend + web UI |
+| **Unified script** | `./build.sh` / `./build.sh minimal` / `./build.sh debug 15` | Builds backend + web UI |
 
-### Build with Debug Logging
+### Enabling Debug Logging
 
-```bash
-# Build with all debug flags enabled
-make clean
-make CFLAGS="-g -O0 -DPIANOBAR_DEBUG=0xFFFFFFFF"
-```
-
-Available debug flags (defined in `src/debug.h`):
-- `PIANOBAR_DEBUG_WS` - WebSocket operations
-- `PIANOBAR_DEBUG_HTTP` - HTTP server
-- `PIANOBAR_DEBUG_SOCKETIO` - Socket.IO protocol
-- `PIANOBAR_DEBUG_DAEMON` - Daemon operations
-- `PIANOBAR_DEBUG_BROADCAST` - Broadcast messages
-- `PIANOBAR_DEBUG_COMMAND` - Command queue
+Debug logging is chosen at run time, not compile time. Use a default (`make`) or debug (`./build.sh debug <level>`) build, then set `PIANOBAR_DEBUG` or `debug=` in the config. The flag values are listed in the [Debug Logging](#debug-logging) section below. Minimal builds (`make minimal`) leave logging out.
 
 ### Building the Web UI
 
@@ -239,11 +238,14 @@ Use the provided build script to build both backend and frontend:
 # Build everything
 ./build.sh
 
-# Build with debug flags
-./build.sh --debug
+# Minimal build (no runtime debug logging)
+./build.sh minimal
 
-# Clean build
-./build.sh --clean
+# Debug build with crash capture; the level is a PIANOBAR_DEBUG bitmask
+./build.sh debug 15
+
+# Clean build (build.sh does not clean first)
+make clean && ./build.sh
 ```
 
 ---
@@ -355,10 +357,10 @@ make test-e2e-fake
 ### Running All Tests
 
 ```bash
-# From project root
-./build.sh --test
+# C tests, lint and script tests (what the pre-push hook runs)
+make test-all
 
-# Or manually:
+# Or run the suites by hand:
 make test && \
   ./pianobar_test && \
   cd webui && \
@@ -493,7 +495,7 @@ npm run test:e2e
 
 ```bash
 # Clean and build everything
-./build.sh --clean
+make clean && ./build.sh
 
 # Test the production build
 ./pianobar
@@ -830,7 +832,7 @@ websocket_port = 8081
 2. Create a feature branch: `git checkout -b feature/my-feature`
 3. Make your changes
 4. Add/update tests
-5. Run all tests: `./build.sh --test`
+5. Run the tests: `make test-all` and `cd webui && npm test -- --run`
 6. Commit with clear messages
 7. Push and create a Pull Request
 
