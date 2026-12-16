@@ -7,7 +7,6 @@
 # One package per line. Blank lines and lines starting with '#' are ignored.
 build-essential
 pkg-config
-libao-dev
 libcurl4-openssl-dev
 libgcrypt20-dev
 libjson-c-dev

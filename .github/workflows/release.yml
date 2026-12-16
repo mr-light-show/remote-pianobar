@@ -100,14 +100,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential libao-dev libcurl4-openssl-dev libgcrypt20-dev libjson-c-dev \
+            build-essential libcurl4-openssl-dev libgcrypt20-dev libjson-c-dev \
             libavcodec-dev libavformat-dev libavfilter-dev libavutil-dev libswresample-dev \
             libwebsockets-dev libasound2-dev libblas-dev liblapack-dev check \
             python3-yaml
 
-      - name: Ensure BLAS/LAPACK installed (required by libsphinxbase)
-        run: sudo apt-get update && sudo apt-get install -y libblas-dev liblapack-dev
-      
       - name: Setup Node.js with caching
         uses: actions/setup-node@v5
         with:
@@ -125,8 +122,8 @@ jobs:
           fi
           
           # Build pianobar
-          make WEBSOCKET=1 CFLAGS="$DEBUG_FLAGS" clean
-          make WEBSOCKET=1 CFLAGS="$DEBUG_FLAGS"
+          make CFLAGS="$DEBUG_FLAGS" clean
+          make -j"$(nproc)" CFLAGS="$DEBUG_FLAGS"
           
           # Build Web UI
           cd webui
@@ -171,6 +168,10 @@ jobs:
           AVUTIL=$(ldd pianobar | grep libavutil | sed -n 's/.*libavutil\.so\.\([0-9]*\).*/libavutil\1/p')
           SWRESAMPLE=$(ldd pianobar | grep libswresample | sed -n 's/.*libswresample\.so\.\([0-9]*\).*/libswresample\1/p')
           WEBSOCKETS=$(ldd pianobar | grep libwebsockets | sed -n 's/.*libwebsockets\.so\.\([0-9]*\).*/libwebsockets\1/p')
+          # The ALSA package name differs by distro (libasound2, libasound2t64), so ask dpkg
+          ALSA_LIB=$(ldd pianobar | awk '/libasound\.so/ {print $3; exit}')
+          ALSA=""
+          [ -n "$ALSA_LIB" ] && ALSA=$(dpkg -S "$(readlink -f "$ALSA_LIB")" 2>/dev/null | cut -d: -f1 | head -1)
           
           echo "Detected FFmpeg libavcodec: $AVCODEC"
           echo "Detected FFmpeg libavformat: $AVFORMAT"
@@ -178,9 +179,10 @@ jobs:
           echo "Detected FFmpeg libavutil: $AVUTIL"
           echo "Detected FFmpeg libswresample: $SWRESAMPLE"
           echo "Detected libwebsockets: $WEBSOCKETS"
+          echo "Detected ALSA package: ${ALSA:-none (falling back to libasound2)}"
           
           # Build dependency string with exact versions
-          DEPENDS="libao4, libcurl4, libgcrypt20, libjson-c5"
+          DEPENDS="${ALSA:-libasound2}, libcurl4, libgcrypt20, libjson-c5"
           [ -n "$AVCODEC" ] && DEPENDS="$DEPENDS, $AVCODEC"
           [ -n "$AVFORMAT" ] && DEPENDS="$DEPENDS, $AVFORMAT"
           [ -n "$AVFILTER" ] && DEPENDS="$DEPENDS, $AVFILTER"
@@ -338,8 +340,8 @@ jobs:
             -e DEBUG_FLAGS="$DEBUG_FLAGS" \
             ${{ matrix.image }} \
             bash -c '
-              make WEBSOCKET=1 CFLAGS="$DEBUG_FLAGS" clean && \
-              make WEBSOCKET=1 CFLAGS="$DEBUG_FLAGS" && \
+              make CFLAGS="$DEBUG_FLAGS" clean && \
+              make -j"$(nproc)" CFLAGS="$DEBUG_FLAGS" && \
               cd webui && \
               npm ci && \
               npm run build
@@ -387,10 +389,17 @@ jobs:
           AVUTIL=$(echo "$DEPS" | grep libavutil | sed -n 's/.*libavutil\.so\.\([0-9]*\).*/libavutil\1/p')
           SWRESAMPLE=$(echo "$DEPS" | grep libswresample | sed -n 's/.*libswresample\.so\.\([0-9]*\).*/libswresample\1/p')
           WEBSOCKETS=$(echo "$DEPS" | grep libwebsockets | sed -n 's/.*libwebsockets\.so\.\([0-9]*\).*/libwebsockets\1/p')
+          # The ALSA package name differs by distro (libasound2, libasound2t64), so ask dpkg in the container
+          ALSA=$(docker run --platform linux/arm64 --rm \
+            -v $(pwd):/workspace \
+            -w /workspace \
+            ${{ matrix.image }} \
+            bash -c 'lib=$(ldd pianobar | awk "/libasound\\.so/ {print \$3; exit}"); [ -n "$lib" ] && dpkg -S "$(readlink -f "$lib")" | cut -d: -f1 | head -1' || true)
+          echo "Detected ALSA package: ${ALSA:-none (falling back to libasound2)}"
           
           echo "Detected: $AVCODEC $AVFORMAT $AVFILTER $AVUTIL $SWRESAMPLE $WEBSOCKETS"
           
-          DEPENDS="libao4, libcurl4, libgcrypt20, libjson-c5"
+          DEPENDS="${ALSA:-libasound2}, libcurl4, libgcrypt20, libjson-c5"
           [ -n "$AVCODEC" ] && DEPENDS="$DEPENDS, $AVCODEC"
           [ -n "$AVFORMAT" ] && DEPENDS="$DEPENDS, $AVFORMAT"
           [ -n "$AVFILTER" ] && DEPENDS="$DEPENDS, $AVFILTER"
@@ -497,7 +506,6 @@ jobs:
         run: |
           brew update
           brew install \
-            libao \
             curl \
             libgcrypt \
             json-c \
@@ -507,8 +515,8 @@ jobs:
             node \
             create-dmg
           # Ensure packages are linked (cache may restore Cellar but not symlinks)
-          brew link --overwrite ffmpeg json-c libwebsockets libgcrypt libao || true
-          # Makefile runs pkg-config for `check` on every invocation when WEBSOCKET=1 (test flags).
+          brew link --overwrite ffmpeg json-c libwebsockets libgcrypt || true
+          # Makefile runs pkg-config for `check` on every invocation (CHECK_CFLAGS/CHECK_LDFLAGS for test builds).
           # Locale codegen (make → pianobar → locale-codegen) needs PyYAML.
           python3 -m pip install pyyaml --break-system-packages
 
@@ -528,8 +536,8 @@ jobs:
             DEBUG_FLAGS="-DHAVE_DEBUGLOG"
           fi
           
-          make WEBSOCKET=1 clean
-          make WEBSOCKET=1 CFLAGS="-g -O0 -DWEBSOCKET_ENABLED -mmacosx-version-min=12.0 $DEBUG_FLAGS"
+          make clean
+          make -j"$(sysctl -n hw.ncpu)" CFLAGS="-g -O0 -mmacosx-version-min=12.0 $DEBUG_FLAGS"
           
       - name: Build Web UI
         run: |
@@ -607,7 +615,7 @@ jobs:
           
           If you installed via Homebrew, dependencies should already be installed.
           Otherwise, install:
-            brew install libao curl libgcrypt json-c ffmpeg libwebsockets
+            brew install curl libgcrypt json-c ffmpeg libwebsockets
           EOF
           
           # Create simple install script
@@ -660,7 +668,9 @@ jobs:
       - name: Create DMG
         run: |
           APP_NAME="Remote-Pianobar-${VERSION}"
-          DMG_NAME="remote-pianobar_macos14.dmg"
+          # Named after the minimum macOS the binary targets (MACOSX_DEPLOYMENT_TARGET
+          # and -mmacosx-version-min above), not the runner image.
+          DMG_NAME="remote-pianobar_macos12.dmg"
           
           create-dmg \
             --volname "Remote Pianobar" \
